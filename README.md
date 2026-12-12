@@ -1,73 +1,94 @@
-# HardwareIQ — AI-powered Linux Hardware Assistant
+# HardwareIQ — AI-Powered Hardware Assistant
 
-HardwareIQ is a local-first conversational assistant that answers questions about a Linux laptop's hardware. It gathers facts from read-only system interfaces and allow-listed utilities, normalises them into structured data, and uses an LLM with function/tool calling to explain the results.
+HardwareIQ is a local-first AI-powered conversational assistant that answers questions about a computer's hardware.
+
+It collects hardware information through safe, read-only system inspection tools, converts results into structured data, and uses LLM function calling to provide understandable answers.
+
+The project primarily targets Linux and includes macOS compatibility.
 
 ## Features
 
-- CPU inspection via `lscpu`
-- RAM inspection via `/proc/meminfo`
-- Storage inspection via `lsblk` JSON output
-- GPU/display controller inspection via `lspci`
-- LLM function calling with an explicit tool registry
-- Deterministic no-API-key mode for basic demonstrations
-- Conversation history for follow-up questions when an LLM is configured
-- Pydantic result model, error handling and tests
-- No arbitrary shell execution and no automatic `sudo`
+- CPU inspection and processor identification.
+- RAM and memory statistics.
+- Storage device inspection.
+- GPU and display controller inspection.
+- LLM function calling with an explicit tool registry.
+- Deterministic local mode without an API key.
+- Conversation history for follow-up questions when an LLM is configured.
+- Structured hardware results using Pydantic.
+- Error handling and automated tests.
+- No arbitrary shell execution.
+- No automatic sudo or privilege escalation.
 
 ## Architecture
 
-1. User asks a natural-language question in the CLI.
-2. The orchestrator sends the question and approved function definitions to an OpenAI-compatible chat-completions API.
-3. The model may request one or more named tools.
-4. The registry validates the tool name and arguments, then calls a fixed Python function.
-5. The function gathers read-only hardware data and returns structured JSON.
-6. The tool result is returned to the model, which writes a plain-language answer.
-7. If no API key is configured, deterministic local mode provides hardware inspection without sending data off-device.
+1. User asks a natural-language hardware question.
+2. The orchestrator processes the question.
+3. The model can request approved hardware inspection tools.
+4. The registry validates tool names and arguments.
+5. Fixed Python functions collect hardware information.
+6. Results are converted into structured data.
+7. The assistant explains the results in natural language.
+8. Without an API key, deterministic local mode provides hardware inspection.
+
+## Technology Stack
+
+- Python
+- OpenAI-compatible API and function calling
+- Pydantic
+- Pytest
+- macOS and Linux system utilities
 
 ## Requirements
 
-- Linux (Ubuntu/Debian recommended)
-- Python 3.10+
-- Optional: an OpenAI-compatible API key for natural-language LLM orchestration
-- Optional system utilities: `lscpu`, `lsblk`, `lspci` (`pciutils` package provides `lspci`)
+- Python 3.9+
+- macOS or Linux
+- Optional OpenAI-compatible API key for LLM functionality
+- Platform-specific hardware inspection utilities
 
 ## Installation
 
+Clone the repository:
+
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/Soniya1109/HardwareIQ.git
 cd HardwareIQ
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
 ```
 
-For Ubuntu/Debian, install optional inspection utilities:
+Create and activate a virtual environment:
 
 ```bash
-sudo apt update
-sudo apt install util-linux pciutils
+python3 -m venv venv
+source venv/bin/activate
 ```
 
-The application itself does not invoke `sudo`.
+Install dependencies:
 
-## Run without an external LLM
+```bash
+pip install -r requirements.txt
+```
 
-No API key is required for deterministic local inspection:
+## Running the Application
+
+Start HardwareIQ:
 
 ```bash
 python -m app.main
 ```
 
 Example questions:
-- How much RAM do I have?
-- What CPU is installed?
-- Is my disk an SSD?
-- What GPU do I have?
 
-## Enable LLM tool calling
+- What processor does my computer have?
+- How much RAM does my computer have?
+- What storage devices are available?
+- What graphics processor does my computer use?
+- Give me a summary of my hardware configuration.
 
-Set values in `.env`:
+Type `help` for examples and `exit` to quit.
+
+## Enable LLM Tool Calling
+
+Create a `.env` file using `.env.example` and configure:
 
 ```env
 OPENAI_API_KEY=your_api_key
@@ -75,67 +96,97 @@ OPENAI_BASE_URL=
 HARDWAREIQ_MODEL=gpt-4o-mini
 ```
 
-For a compatible provider, set `OPENAI_BASE_URL` to its documented API endpoint and select a model that supports tool calling. Do not commit `.env`.
+Use a compatible provider and model that support tool calling.
 
-Then run:
+Never commit your `.env` file or expose API credentials.
 
-```bash
-python -m app.main
-```
+## Testing
 
-## Tests
+Run the automated tests:
 
 ```bash
-pytest -q
+python -m pytest -v
 ```
 
-Tests include rejection of unknown tools, rejection of model-supplied arguments, and verification that unsupported RAM-upgrade facts remain explicitly unknown.
+The test suite currently covers:
 
-## Safety and trust decisions
+- Rejection of unknown tools.
+- Rejection of invalid tool arguments.
+- Explicit handling of unknown RAM upgrade specifications.
+- Rejection of arbitrary command execution.
 
-- **Allow-list:** only four fixed tool names are exposed to the model.
-- **No shell:** subprocess calls use argument arrays and never `shell=True`.
-- **No model-controlled command strings:** the model cannot choose executable names or command arguments.
-- **Read-only:** commands and procfs reads inspect state only.
-- **Least privilege:** no automatic privilege escalation. If a future feature needs privileged firmware data, it should explain the limitation and ask the user to run a separately reviewed read-only command.
-- **Bounded execution:** subprocess timeout prevents a hung inspection command.
-- **Honest uncertainty:** DIMM slot count and maximum motherboard capacity are reported as unknown unless a trustworthy source is implemented.
-- **Privacy:** deterministic mode does not send hardware data to a remote service. LLM mode sends the user question and only the tool outputs needed for the answer to the configured provider.
+## Safety and Security
 
-## Accuracy and limitations
+- **Allow-listed tools:** Only approved hardware inspection functions can be called.
+- **No arbitrary shell execution:** Subprocess calls use argument arrays and do not use `shell=True`.
+- **Validated arguments:** Model-generated arguments are checked before execution.
+- **Read-only inspection:** Hardware tools collect system information without intentionally modifying system settings.
+- **Least privilege:** No automatic sudo execution.
+- **Bounded execution:** Subprocess timeouts prevent indefinitely hanging inspections.
+- **Honest uncertainty:** Unknown hardware specifications are not fabricated.
+- **Privacy:** Local deterministic mode does not send hardware information to a remote LLM provider.
 
-- `lscpu` reports CPU details exposed by the kernel.
-- `/proc/meminfo` reports current memory statistics; it does not identify physical DIMM slots or motherboard capacity.
-- `lsblk` reports block devices. A non-rotational disk is likely solid-state, but this alone does not prove NVMe; the transport field is shown separately.
-- `lspci` lists detected PCI display controllers; it may not provide full GPU memory details.
-- Some systems omit model names or hide firmware details. Missing information is not fabricated.
-- Hardware upgrade compatibility requires authoritative motherboard/laptop documentation and is intentionally not guessed.
+## Accuracy and Limitations
+
+- CPU details depend on the information exposed by the operating system.
+- Memory statistics describe currently available system memory.
+- Memory slot count and maximum supported RAM capacity may not be available.
+- Storage classification depends on operating-system information.
+- GPU memory and detailed hardware specifications may not be exposed on every system.
+- Some hardware information may be unavailable due to operating-system restrictions.
+- Missing information is reported as unknown rather than guessed.
 
 ## Portability
 
-The core implementation targets Linux. Utilities may be missing on minimal distributions; the tool returns a clear warning rather than crashing. Procfs and sysfs availability varies by environment, including containers and virtual machines.
+HardwareIQ primarily targets Linux and includes macOS-compatible hardware inspection for supported system information.
 
-## Future improvements
+Linux inspection uses utilities and interfaces such as `lscpu`, `/proc/meminfo`, `lsblk` and `lspci`.
 
-- Add distro-aware adapters and `/sys` fallback readers.
-- Add optional, user-approved `dmidecode` integration with narrowly scoped permissions.
-- Add Ollama/local-model adapter for fully offline natural-language responses.
-- Add persistent, privacy-conscious conversation sessions.
-- Add richer NVMe and GPU details with dedicated read-only parsers.
-- Add integration tests using fixture command outputs.
+macOS inspection uses native system interfaces and utilities such as `sysctl` and `vm_stat`.
 
-## Project structure
+Some hardware details and utilities differ between operating systems. Unsupported information is reported with appropriate warnings.
+
+## Future Improvements
+
+- Expand macOS and Linux hardware inspection adapters.
+- Add additional read-only system information sources.
+- Integrate Ollama or other local LLMs for offline natural-language responses.
+- Add richer NVMe and GPU information.
+- Add more hardware inspection tests using fixture outputs.
+- Introduce an optional HTTP API.
+
+## Project Structure
 
 ```text
-app/
-  ai/          # LLM orchestration and system prompt
-  api/         # reserved for optional HTTP API
-  models/      # validated result models
-  tools/       # allow-listed hardware inspection functions
-  services/    # reserved for service-layer expansion
-tests/         # safety and tool tests
+HardwareIQ/
+├── app/
+│   ├── ai/
+│   │   ├── orchestrator.py
+│   │   └── prompts.py
+│   ├── models/
+│   │   └── hardware.py
+│   ├── tools/
+│   │   ├── cpu.py
+│   │   ├── gpu.py
+│   │   ├── memory.py
+│   │   ├── registry.py
+│   │   ├── safe_exec.py
+│   │   └── storage.py
+│   ├── config.py
+│   └── main.py
+├── tests/
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
 ```
 
 ## Author
 
-Soniya Taj B
+**Soniya Taj B.**
+
+GitHub: https://github.com/Soniya1109
+
+---
+
+**Project:** HardwareIQ — AI-Powered Hardware Assistant
